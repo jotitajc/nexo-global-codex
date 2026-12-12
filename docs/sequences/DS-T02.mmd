@@ -1,0 +1,19 @@
+sequenceDiagram
+    actor Admin
+    participant UI as Portal / Cloud Operations
+    participant API as Consulta Trazabilidad
+    participant D as DynamoDB Trazas
+    participant X as CloudWatch / X-Ray
+    participant W as WIF SA lectura
+    participant G as Cloud Logging / Cloud Trace
+    Admin->>UI: Seleccionar operación COR-001
+    loop Polling acotado mientras activa
+        UI->>API: GET /operations/COR-001 con JWT
+        API->>D: Consultar hitos y estado persistido
+        API->>X: Consultar trazas y métricas disponibles
+        API->>W: Obtener credencial temporal de lectura
+        W->>G: Consultar por traceId o correlationId
+        G-->>API: Telemetría disponible y timestamp
+        API-->>UI: Nodos, conexiones observadas, timeline y frescura
+        UI->>UI: Resaltar estados reales; desconocido si no hay datos
+    end

@@ -1,0 +1,7 @@
+# Prompt inicial para Codex (copiar completo)
+
+Actúa como desarrollador sénior del MVP Universidad Nexo Global. Lee AGENTS.md, SPECIFICATION.md completo, las dos pestañas del Draw.io V3, los tres PDF originales y docs/IMPLEMENTATION_PLAN.md y DEPLOYMENT.md. Este repositorio es el paquete de arranque; aún no contiene código de aplicación ni Terraform ejecutable.
+
+Implementa la demo de cinco minutos respetando F01–F11, los 14 diagramas y AC01–26. Usa AWS y GCP reales, Terraform para todos los recursos y GitHub Actions para CI/CD. Sistemas corporativos mock persistentes; Entra real si hay permisos o mock JWT firmado como contingencia; WIF real en todos los casos. No amplíes alcance ni alteres V3. Prioriza stack ligero React/TypeScript y Python compatible, documenta versiones y decisiones.
+
+Comienza por incremento 0: inspecciona los documentos y repo, identifica bloqueos, crea scaffolding ejecutable, contratos, pruebas base y CI. Luego implementa incrementos verticales en orden según el plan, ejecutando las pruebas disponibles y corrigiendo errores. No te limites a un listado de tareas. Avanza en todo lo que no requiera acceso externo, pero no ejecutes apply/destroy, push/PR ni cambios de permisos sin autorización expresa. Si hay una contradicción material, registra ADR propuesto y solicita decisión antes de modificar el alcance. No inventes evidencia. Actualiza docs/STATUS.md y evidence/ACCEPTANCE.md con resultados reales. Al cerrar cada sesión informa cambios, comandos, pruebas, bloqueos y próximo incremento.

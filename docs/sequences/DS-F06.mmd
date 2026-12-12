@@ -1,0 +1,42 @@
+sequenceDiagram
+    autonumber
+    participant D as DynamoDB Outbox
+    participant R as Relay Outbox
+    participant E as EventBridge
+    participant Q as SQS GCP
+    participant P as Publicador GCP
+    participant W as Google STS / IAM Credentials
+    participant U as Pub/Sub Estudiante 360
+    participant S as Cloud Scheduler
+    participant J as Job Ingesta SaaS / APIs
+    participant M as Mocks CRM / LMS / Pagos / Financiero / Atención / Bolsa / Encuestas
+    participant C as Identidad y Calidad
+    participant F as Firestore
+    par Evento de matrícula
+        D-->>R: Stream outbox durable
+        R->>E: PutEvents EnrollmentConfirmed
+        E-->>Q: Evento filtrado
+        Q-->>P: Entrega
+        P->>W: WIF e impersonación SA
+        W-->>P: Access token temporal
+        P->>U: Publish con eventId y traceparent
+        U-->>P: Confirmación publicación
+    and Señales de fuentes externas
+        S->>J: Ejecutar job autenticado
+        J->>F: Leer cursor persistido
+        J->>M: GET snapshots / cambios
+        M-->>J: Señales versionadas
+        J->>U: Publish SignalObserved
+        U-->>J: Confirmación publicación
+        J->>F: Avanzar cursor solo tras éxito
+    end
+    U-->>C: Push autenticado con contexto
+    C->>F: Resolver source + externalId
+    alt Identidad ambigua
+        C->>F: Cuarentena con motivo
+        C-->>U: 2xx tras commit
+    else Identidad inequívoca
+        C->>F: Transacción dedupe + perfil versionado
+        C-->>U: 2xx tras persistir
+        Note over C,F: F08 recalcula riesgo; recuperar pendientes por Scheduler
+    end

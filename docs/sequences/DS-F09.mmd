@@ -1,0 +1,17 @@
+sequenceDiagram
+    autonumber
+    actor T as Tutor
+    participant A as API Estudiante 360
+    participant F as Firestore
+    T->>A: POST /students/NX-001/interventions + JWT
+    A->>A: Validar rol Tutor y ámbito asignado
+    alt Autorizado
+        A->>F: Transacción intervención + auditoría
+        F-->>A: interventionId
+        A-->>T: 201 Created
+        T->>A: GET /students/NX-001/interventions
+        A->>F: Consultar historial autorizado
+        A-->>T: Historial actualizado
+    else No autorizado
+        A-->>T: 403 Forbidden
+    end

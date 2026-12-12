@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor Admin as Administrador
+    actor E as Estudiante
+    participant A as API Gateway / Authorizer
+    participant D as Panel demo / configuración mock
+    participant C as Core Académico Mock
+    participant P as Gestión Pagos
+    participant M as Gestión Matrícula
+    participant Q as SQS Registro
+    participant L as Procesador Registro
+    participant S as DynamoDB estado
+    Admin->>A: POST /demo/scenarios con runId
+    A->>D: Validar Administrator y escenario permitido
+    D->>C: Configurar dos fallos de registro aislados por runId
+    D-->>Admin: 202 configuración aceptada
+    Note over E,P: Ejecutar F02 hasta pago confirmado
+    P->>S: PAID persistido
+    M->>S: PENDING_REGISTRATION y token
+    M->>Q: RegisterEnrollment
+    Q-->>L: Entrega
+    L->>C: POST /registrations
+    C-->>L: Timeout / 503 inyectado
+    L->>L: Registrar intento y span ERROR
+    L-->>Q: Fallo de procesamiento; no ACK
+    E->>A: GET /enrollments/{id}
+    A->>S: Consulta mediante Inicio / Consulta SAGA
+    S-->>A: PENDING_REGISTRATION
+    A-->>E: Pago confirmado; matrícula pendiente
+    Note over Q,C: F04 recupera; no volver a cobrar

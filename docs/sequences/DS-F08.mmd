@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant C as Identidad y Calidad
+    participant S as Cloud Scheduler
+    participant R as Motor de Riesgo Cloud Run
+    participant F as Firestore
+    alt Cambio de señales
+        C->>R: Recalcular studentId con Google ID token
+    else Reevaluación periódica
+        S->>R: Invocación autenticada
+    end
+    R->>F: Leer señales y profileVersion
+    R->>R: Inactividad >=7 días +40; deuda +30; retiro +30
+    alt Datos faltantes
+        R->>F: Guardar factores y bandera INCOMPLETE
+    else Datos completos
+        R->>R: ALTO >=60; MEDIO >=30; BAJO resto
+        R->>F: Guardar riesgo y factores condicionado a versión
+    end
+    Note over R,F: riskVersion no retrocede; emitir telemetría RiskEvaluated
+    R-->>C: Resultado si invocado por consumidor

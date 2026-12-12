@@ -1,0 +1,48 @@
+sequenceDiagram
+    autonumber
+    actor U as Auditor
+    participant A as Portal Admin / API Gateway / Consulta Evidencias
+    participant W as Integración GCP WIF
+    participant E as API Evidencias Cloud Run
+    participant F as Firestore catálogo
+    participant V as Cloud Storage custodia
+    U->>A: GET /evidence con JWT
+    A->>A: Validar rol Auditor y ámbito
+    alt Sin autorización
+        A-->>U: 403 / 404
+    else Autorizado
+        A->>W: Consulta con actor y ámbito validados
+        W->>E: Google ID token y contexto delegado
+        E->>F: Buscar expediente y piezas autorizadas
+        E-->>W: Expediente y faltantes
+        W-->>A: Resultado
+        A-->>U: Expediente
+        U->>A: POST /evidence/{id}/verify
+        A->>W: Verificación autorizada
+        W->>E: Invocación IAM
+        E->>F: Hash esperado y generación
+        E->>V: Leer bytes exactos
+        E->>E: Calcular SHA-256 y comparar
+        alt Coincide
+            E->>F: Auditoría VERIFIED
+            E-->>W: VERIFIED
+        else No coincide
+            E->>F: Auditoría MISMATCH
+            E-->>W: MISMATCH; bloquear descarga
+        end
+        W-->>A: Resultado
+        A-->>U: Estado de integridad
+        U->>A: GET /evidence/{id}/download
+        A->>W: Autorizar recurso nuevamente
+        W->>E: Solicitar descarga
+        E->>F: Comprobar verificación y generación vigente
+        alt Verificada y autorizada
+            E-->>W: URL firmada breve
+            W-->>A: URL
+            A-->>U: Descarga autorizada
+        else No verificada o no autorizada
+            E-->>W: Denegación
+            W-->>A: Denegación
+            A-->>U: 403 / 409
+        end
+    end

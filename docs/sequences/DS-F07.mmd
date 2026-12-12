@@ -1,0 +1,14 @@
+sequenceDiagram
+    autonumber
+    actor T as Tutor / SPA
+    participant A as API Estudiante 360 Cloud Run
+    participant F as Firestore
+    T->>A: GET /students/NX-001 con access token
+    A->>A: Validar JWT, rol Tutor y asignación
+    alt No autorizado
+        A-->>T: 401 / 403
+    else Autorizado
+        A->>F: Leer perfil canónico, fuentes, riesgo y freshness
+        F-->>A: Perfil consolidado o datos faltantes
+        A-->>T: 200 perfil, factores, versiones, estado INCOMPLETE si aplica
+    end

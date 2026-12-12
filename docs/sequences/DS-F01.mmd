@@ -1,0 +1,14 @@
+sequenceDiagram
+    autonumber
+    actor E as Estudiante
+    participant A as API Gateway / Authorizer
+    participant L as Oferta Académica
+    participant D as Vista Oferta DynamoDB
+    E->>A: GET /offer?term=2027-I
+    A->>A: Validar JWT y rol
+    A->>L: Consultar oferta
+    L->>D: Query por periodo
+    D-->>L: Cursos, cupos, asOf
+    L-->>A: 200 + vista
+    A-->>E: Oferta con fecha de actualización
+    Note over L,D: Sin consulta al Core; cupos referenciales

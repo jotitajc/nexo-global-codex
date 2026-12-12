@@ -1,0 +1,60 @@
+sequenceDiagram
+    autonumber
+    participant Q as SQS Registro
+    participant L as Procesador Registro
+    participant C as Core Académico Mock
+    participant T as SQS Resultado
+    participant M as Gestión Matrícula
+    participant D as DynamoDB estado / Outbox
+    participant B as Relay / EventBridge / Callback SAGA
+    participant S as Step Functions Standard
+    participant P as Gestión Pagos
+    participant Y as API Pagos
+    participant Z as Azure Pagos Mock
+    participant R as Gestión Reservas / API Académica
+    participant DL as DLQ Registro
+    loop Reentrega acotada con backoff
+        Q-->>L: Mismo registerId
+        L->>C: GET /registrations/{registerId}
+        alt Registro ya existe
+            C-->>L: Confirmación previa
+        else Ausencia confirmada
+            L->>C: POST /registrations idempotente
+            C-->>L: Éxito, rechazo o timeout
+        else Resultado incierto
+            C-->>L: Error transitorio
+        end
+        Note over L,C: No repetir pago; si transitorio, fallar sin ACK
+    end
+    alt Confirmación oficial
+        L->>T: RegistrationResult ENROLLED
+        T-->>M: Resultado
+        M->>D: ENROLLED + outbox atómico
+        D-->>B: Evento durable
+        B->>S: Callback registro exitoso
+    else Rechazo definitivo sin registro
+        L->>T: RegistrationResult REJECTED
+        T-->>M: Resultado
+        M->>D: Estado de rechazo + outbox
+        D-->>B: Evento durable
+        B->>S: Callback resultado definitivo
+        S->>P: COMPENSATING; reversa por refundId estable
+        P->>Y: POST /refunds
+        Y->>Z: Reversa idempotente
+        alt Reversa confirmada
+            Z-->>Y: Confirmación
+            Y-->>P: Confirmación
+            S->>R: Liberar reserva
+            R->>C: POST /reservations/{id}/release
+            alt Liberación confirmada
+                S->>D: REFUNDED + outbox
+            else Liberación incierta
+                S->>D: MANUAL_REVIEW con estado financiero real
+            end
+        else Reversa incierta
+            S->>D: MANUAL_REVIEW; no afirmar REFUNDED
+        end
+    else Reintentos agotados sin certeza
+        Q-->>DL: Redrive según política
+        S->>D: Timeout / Catch; MANUAL_REVIEW
+    end

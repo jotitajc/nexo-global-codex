@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    participant A as Lambda AWS / ADOT
+    participant E as EventBridge / SQS
+    participant P as Publicador GCP WIF
+    participant U as Pub/Sub
+    participant G as Cloud Run / OpenTelemetry SDK
+    participant X as CloudWatch / X-Ray
+    participant T as Cloud Logging / Monitoring / Trace
+    participant D as Consulta Trazabilidad
+    A->>A: Crear span y correlationId
+    A->>E: Evento con traceparent y eventId
+    A-->>X: Exportar spans, logs y métricas
+    E-->>P: Entrega con contexto
+    P->>P: Extraer contexto; span consumidor
+    P->>U: Publicar con contexto W3C
+    P-->>X: Exportar telemetría
+    U-->>G: Push autenticado con contexto
+    G->>G: Crear span consumidor con parent o link
+    alt Procesamiento exitoso
+        G-->>U: ACK después de commit
+    else Error transitorio
+        G-->>U: Error; reentrega según política
+    end
+    G-->>T: Exportar spans, logs y métricas reales
+    D->>X: Consultar por IDs correlacionados
+    D->>T: Consultar mediante WIF de lectura
+    Note over D,T: Correlacionar IDs y timestamps; no asumir consola única

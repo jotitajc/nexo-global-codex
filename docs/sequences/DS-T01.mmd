@@ -1,0 +1,27 @@
+sequenceDiagram
+    actor U as Usuario
+    participant P as SPA
+    participant I as Entra ID o IdP Mock
+    participant A as API Gateway / Authorizer
+    participant C as API Estudiante 360
+    participant W as Integración AWS / WIF
+    participant E as API Evidencias IAM
+    U->>P: Iniciar sesión
+    P->>I: PKCE (Entra) o login demo autenticado (mock)
+    I-->>P: Access token firmado
+    P->>A: Solicitud con Bearer
+    A->>A: Validar issuer, audiencia, firma, rol y ámbito
+    alt Tutor consulta perfil
+        P->>C: Access token para API GCP
+        C->>C: Validar JWT y asignación
+        C-->>P: Perfil permitido
+    else Auditor autorizado
+        A->>W: Solicitud con contexto delegado validado
+        W->>W: STS e impersonación SA; Google ID token
+        W->>E: Invocación IAM y contexto de auditor
+        E-->>W: Evidencia autorizada
+        W-->>A: Resultado
+        A-->>P: Resultado
+    else Token o permiso inválido
+        A-->>P: 401 / 403 según causa
+    end

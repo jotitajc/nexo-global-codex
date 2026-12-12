@@ -1,0 +1,40 @@
+sequenceDiagram
+    autonumber
+    actor E as Estudiante
+    actor A as Administrador
+    participant G as API Gateway / Authorizer
+    participant I as Inicio / Consulta SAGA
+    participant M as Gestión Matrícula
+    participant D as DynamoDB estado / Outbox
+    participant R as Relay Outbox
+    participant B as EventBridge
+    participant Q as SQS CQRS / Proyector
+    participant V as Vista Oferta DynamoDB
+    participant L as SQS LMS / Integración LMS
+    participant LM as LMS Mock
+    participant T as SQS Trazabilidad / Lambda
+    participant TD as DynamoDB Trazas
+    participant CT as Consulta Trazabilidad
+    M->>D: TransactWrite ENROLLED + EnrollmentConfirmed
+    D-->>R: Stream outbox
+    R->>B: PutEvents; reintentar entradas fallidas
+    par Proyección CQRS
+        B-->>Q: Evento
+        Q->>V: Cupo absoluto condicionado a versión
+    and LMS
+        B-->>L: Evento
+        L->>LM: PUT /enrollments/{registerId} idempotente
+    and Trazabilidad
+        B-->>T: Evento correlacionado
+        T->>TD: Guardar hito sin duplicar
+    end
+    E->>G: GET /enrollments/{id}
+    G->>I: Validar propietario
+    I->>D: Leer estado
+    I-->>G: Estado e hitos
+    G-->>E: Resultado autorizado
+    A->>G: GET /operations/{correlationId}
+    G->>CT: Validar Administrator
+    CT->>TD: Consultar hitos
+    CT-->>G: Timeline
+    G-->>A: Trazabilidad

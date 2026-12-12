@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    participant S as Cloud Scheduler
+    participant J as Job Recolección Evidencias
+    participant M as Mocks LMS / Proctoring / M365 / Core / Atención
+    participant T as Cloud Storage temporal
+    participant P as Pub/Sub Evidencias
+    participant C as Validación y Custodia
+    participant V as Cloud Storage custodia
+    participant F as Firestore catálogo
+    S->>J: Ejecutar job autenticado
+    J->>M: GET /evidence y /content antes de expiración
+    M-->>J: Metadatos y bytes disponibles
+    J->>T: Guardar objeto temporal privado
+    J->>P: EvidenceCollected con URI, generación y metadatos
+    P-->>C: Push autenticado
+    C->>T: Leer generación exacta
+    C->>C: Validar origen y SHA-256
+    alt Hash de origen no coincide
+        C->>F: Registrar incidencia; no catalogar como válida
+        Note over C,P: Aplicar política de error y DLT si no recuperable
+    else Evidencia válida
+        C->>V: Crear objeto con precondición de generación
+        Note over C,V: Si ya existe, reconciliar hash y generación
+        C->>F: Commit catálogo + auditoría + dedupe
+        C-->>P: 2xx después de commit
+    end
+    Note over J,F: Piezas ausentes producen expediente INCOMPLETE

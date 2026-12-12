@@ -1,0 +1,88 @@
+sequenceDiagram
+    autonumber
+    actor E as Estudiante / SPA
+    participant A as API Gateway / Authorizer
+    participant I as Inicio / Consulta SAGA
+    participant D as DynamoDB estado / correlación / Outbox
+    participant S as Step Functions Standard
+    participant R as Gestión Reservas
+    participant P as Gestión Pagos
+    participant X as API Académica
+    participant C as Core Académico Mock
+    participant F as Core Financiero Mock
+    participant Y as API Pagos
+    participant Z as Azure Pagos Mock
+    participant W as Webhook Pagos
+    participant H as SQS Confirmación
+    participant M as Gestión Matrícula
+    participant Q as SQS Registro
+    participant L as Procesador Registro
+    participant T as SQS Resultado
+    participant B as Relay / EventBridge / SQS Callback / Callback SAGA
+    E->>A: POST /enrollments + Idempotency-Key
+    A->>I: JWT validado; iniciar solicitud propia
+    I->>D: Escritura condicional requestId y hash payload
+    alt Clave repetida
+        I-->>A: Resultado previo o 409 si cambia payload
+        A-->>E: Estado previo o conflicto
+    else Solicitud nueva
+        I->>S: StartExecution nombre requestId
+        I-->>A: 202 + requestId
+        A-->>E: Consultar statusUrl
+        S->>R: Validar y reservar
+        R->>X: Validar elegibilidad y deuda
+        X->>C: POST /eligibility
+        X->>F: GET /accounts/{studentId}
+        alt Deuda o prerrequisito bloqueante
+            R->>D: REJECTED + outbox
+            R-->>S: Rechazo sin cobro
+        else Elegible
+            X->>C: POST /reservations idempotente y atómica
+            alt Sin cupo
+                R->>D: REJECTED + outbox
+                R-->>S: Rechazo sin cobro
+            else Reserva confirmada
+                C-->>X: reservationId, cupos absolutos, versión
+                X-->>R: Reserva
+                R->>D: RESERVED + outbox ReservationCreated
+                R-->>S: Reserva confirmada
+                S->>P: Crear orden con waitForTaskToken
+                P->>D: PAYMENT_PENDING + token restringido
+                P->>Y: Crear orden idempotente
+                Y->>Z: POST /payment-orders
+                Z-->>Y: paymentOrderId
+                Y-->>P: Orden
+                P->>D: Persistir orderId
+                E->>A: POST /enrollments/{id}/pay + Idempotency-Key
+                A->>P: Capturar orden existente
+                P->>Y: Captura idempotente
+                Y->>Z: POST /payment-orders/{id}/capture
+                Z->>A: POST /webhooks/payments HMAC
+                A->>W: Ruta exclusiva webhook
+                W->>W: Validar firma, timestamp y orden
+                W->>H: Encolar confirmación durable
+                W-->>A: 202
+                A-->>Z: 202
+                H-->>P: Entrega al menos una vez
+                P->>D: PAID + outbox PaymentConfirmed atómico
+                D-->>B: Streams / publicación / callback
+                B->>S: SendTaskSuccess pago
+                S->>M: Registro con waitForTaskToken
+                M->>D: PENDING_REGISTRATION + token
+                M->>Q: RegisterEnrollment
+                Q-->>L: Entrega con concurrencia limitada
+                L->>C: POST /registrations por registerId
+                C-->>L: Registro oficial confirmado
+                L->>T: RegistrationResult ENROLLED
+                T-->>M: Resultado correlacionado
+                M->>D: ENROLLED + outbox EnrollmentConfirmed
+                D-->>B: Streams / publicación / callback
+                B->>S: SendTaskSuccess registro
+                E->>A: GET /enrollments/{id}
+                A->>I: Validar propietario
+                I->>D: Consultar estado
+                I-->>A: ENROLLED
+                A-->>E: Matrícula confirmada
+            end
+        end
+    end
